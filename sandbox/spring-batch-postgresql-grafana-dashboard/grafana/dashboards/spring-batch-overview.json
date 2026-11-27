@@ -1,0 +1,1787 @@
+{
+  "id": null,
+  "uid": "spring-batch-overview",
+  "title": "Spring Batch · Job repository overview",
+  "description": "What is going on in a Spring Batch job repository stored in PostgreSQL: running and stuck executions, failures, and history. Every panel is a plain SQL query on the BATCH_* tables.",
+  "tags": [
+    "spring-batch",
+    "postgresql"
+  ],
+  "timezone": "utc",
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m"
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Execution detail",
+      "type": "link",
+      "icon": "dashboard",
+      "url": "/d/spring-batch-execution-detail",
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "job_name",
+        "label": "Job",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "spring-batch-postgres"
+        },
+        "query": "SELECT DISTINCT job_name FROM batch_job_instance ORDER BY 1",
+        "definition": "SELECT DISTINCT job_name FROM batch_job_instance ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "stale_after_minutes",
+        "label": "Stale after (min)",
+        "type": "custom",
+        "description": "An execution that is still STARTED but did not update the job repository for this long is reported as possibly stuck (it may also have lost its JVM).",
+        "query": "1,2,5,15,30,60",
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "selected": true,
+          "text": "5",
+          "value": "5"
+        },
+        "options": [
+          {
+            "selected": false,
+            "text": "1",
+            "value": "1"
+          },
+          {
+            "selected": false,
+            "text": "2",
+            "value": "2"
+          },
+          {
+            "selected": true,
+            "text": "5",
+            "value": "5"
+          },
+          {
+            "selected": false,
+            "text": "15",
+            "value": "15"
+          },
+          {
+            "selected": false,
+            "text": "30",
+            "value": "30"
+          },
+          {
+            "selected": false,
+            "text": "60",
+            "value": "60"
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Right now",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Running",
+      "description": "Executions that are running and recently updated the job repository (status STARTING, STARTED or STOPPING, last update more recent than 'Stale after').",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS \"executions\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE i.job_name IN ($job_name)\n  AND e.status IN ('STARTING', 'STARTED', 'STOPPING')\n  AND GREATEST(e.last_updated, (SELECT max(s.last_updated) FROM batch_step_execution s WHERE s.job_execution_id = e.job_execution_id)) >= (NOW() AT TIME ZONE 'UTC') - $stale_after_minutes * INTERVAL '1 minute'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Possibly stuck",
+      "description": "Executions that are still STARTED but did not update the job repository for more than 'Stale after'. Either a step is blocked, or the JVM running it is gone: a crashed JVM leaves its executions STARTED forever.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS \"executions\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE i.job_name IN ($job_name)\n  AND e.status IN ('STARTING', 'STARTED', 'STOPPING')\n  AND GREATEST(e.last_updated, (SELECT max(s.last_updated) FROM batch_step_execution s WHERE s.job_execution_id = e.job_execution_id)) < (NOW() AT TIME ZONE 'UTC') - $stale_after_minutes * INTERVAL '1 minute'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Awaiting restart",
+      "description": "Job instances whose last execution FAILED or STOPPED: they never completed and can be restarted (ABANDONED executions are not counted).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 9,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS \"instances\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE i.job_name IN ($job_name)\n  AND e.status IN ('FAILED', 'STOPPED')\n  AND e.job_execution_id = (SELECT max(l.job_execution_id) FROM batch_job_execution l WHERE l.job_instance_id = e.job_instance_id)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Failed",
+      "description": "Executions that FAILED during the selected time range (by end time).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS \"executions\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE i.job_name IN ($job_name) AND e.status = 'FAILED' AND $__timeFilter(e.end_time)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Success rate",
+      "description": "COMPLETED / (COMPLETED + FAILED) among the executions that ended during the selected time range. STOPPED executions are left out: somebody asked for them.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT 100.0 * count(*) FILTER (WHERE e.status = 'COMPLETED')\n       / NULLIF(count(*) FILTER (WHERE e.status IN ('COMPLETED', 'FAILED')), 0) AS \"success rate\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE i.job_name IN ($job_name) AND $__timeFilter(e.end_time)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "green",
+                "value": 95
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1,
+          "noValue": "n/a"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Last failed job",
+      "description": "The job of the most recent FAILED execution, whatever the time range.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 14,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT i.job_name AS \"job\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE i.job_name IN ($job_name) AND e.status = 'FAILED'\nORDER BY e.end_time DESC NULLS LAST\nLIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none",
+          "noValue": "no failure"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Since last failure",
+      "description": "Time elapsed since the end of the most recent FAILED execution, whatever the time range.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 5,
+        "w": 10,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - max(e.end_time))) AS \"since last failure\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE i.job_name IN ($job_name) AND e.status = 'FAILED'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 300
+              },
+              {
+                "color": "green",
+                "value": 3600
+              }
+            ]
+          },
+          "unit": "s",
+          "decimals": 0,
+          "noValue": "no failure"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "table",
+      "title": "Jobs at a glance",
+      "description": "One line per job. 'Since last success' is the time since the end of the last COMPLETED execution, whatever the time range: a job that silently stopped running shows up here. The counters and the average duration cover the selected time range. Adjust the thresholds of 'since last success' to the schedule of your jobs.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT i.job_name AS \"job\",\n       (array_agg(e.status ORDER BY e.job_execution_id DESC))[1] AS \"last status\",\n       max(e.end_time) FILTER (WHERE e.status = 'COMPLETED') AS \"last success\",\n       EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - max(e.end_time) FILTER (WHERE e.status = 'COMPLETED')))\n           AS \"since last success\",\n       count(*) FILTER (WHERE e.status = 'COMPLETED' AND $__timeFilter(e.end_time)) AS \"completed\",\n       count(*) FILTER (WHERE e.status = 'FAILED' AND $__timeFilter(e.end_time)) AS \"failed\",\n       count(*) FILTER (WHERE e.status = 'STOPPED' AND $__timeFilter(e.end_time)) AS \"stopped\",\n       avg(EXTRACT(EPOCH FROM (e.end_time - e.start_time)))\n           FILTER (WHERE e.status = 'COMPLETED' AND $__timeFilter(e.end_time)) AS \"avg duration\"\nFROM batch_job_instance i\nJOIN batch_job_execution e ON e.job_instance_id = i.job_instance_id\nWHERE i.job_name IN ($job_name)\nGROUP BY i.job_name\nORDER BY i.job_name"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "last status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "COMPLETED": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "FAILED": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "STOPPED": {
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "STARTED": {
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "STARTING": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "STOPPING": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "ABANDONED": {
+                        "color": "purple",
+                        "index": 6
+                      },
+                      "UNKNOWN": {
+                        "color": "text",
+                        "index": 7
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "since last success"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 600
+                    },
+                    {
+                      "color": "red",
+                      "value": 3600
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "avg duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "last success"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Needs attention",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Currently running",
+      "description": "Executions in status STARTING, STARTED or STOPPING. 'since last update' is the time since the job repository last heard of the execution (job or step update), and 'health' compares it to 'Stale after'. A single long-running tasklet does not update the job repository while it runs, so it eventually shows as possibly stuck even though it is fine.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT e.job_execution_id AS \"execution\",\n       i.job_name AS \"job\",\n       e.status,\n       e.start_time AS \"started\",\n       EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - e.start_time)) AS \"elapsed\",\n       cs.step_name AS \"step\",\n       EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - hb.heartbeat)) AS \"since last update\",\n       CASE WHEN hb.heartbeat < (NOW() AT TIME ZONE 'UTC') - $stale_after_minutes * INTERVAL '1 minute' THEN 'possibly stuck' ELSE 'running' END AS \"health\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nCROSS JOIN LATERAL (SELECT GREATEST(e.last_updated, (SELECT max(s.last_updated) FROM batch_step_execution s WHERE s.job_execution_id = e.job_execution_id)) AS heartbeat) hb\nLEFT JOIN LATERAL (\n    SELECT s.step_name FROM batch_step_execution s\n    WHERE s.job_execution_id = e.job_execution_id\n    ORDER BY s.step_execution_id DESC LIMIT 1) cs ON true\nWHERE i.job_name IN ($job_name) AND e.status IN ('STARTING', 'STARTED', 'STOPPING')\nORDER BY hb.heartbeat"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "COMPLETED": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "FAILED": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "STOPPED": {
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "STARTED": {
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "STARTING": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "STOPPING": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "ABANDONED": {
+                        "color": "purple",
+                        "index": 6
+                      },
+                      "UNKNOWN": {
+                        "color": "text",
+                        "index": 7
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "execution"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the execution detail",
+                    "url": "/d/spring-batch-execution-detail?var-execution_id=${__data.fields.execution}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "elapsed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "since last update"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "health"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "possibly stuck": {
+                        "color": "red",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "execution"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "started"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "elapsed"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "since last update"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "health"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "started"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Awaiting restart",
+      "description": "Job instances whose last execution FAILED or STOPPED, most recent first (at most 50). Restarting the job instance with the same identifying parameters resumes it where it stopped. The error is the last 'Caused by' line of the exit message of the failing step, or its first line: exit messages are truncated to 2500 characters, so the root cause can be missing.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT e.job_execution_id AS \"execution\",\n               i.job_name AS \"job\",\n               e.status,\n               e.end_time AS \"ended\",\n               fs.step_name AS \"step\",\n               left(regexp_replace(regexp_replace(COALESCE(\n   (SELECT t.line FROM regexp_split_to_table(COALESCE(fs.exit_message, e.exit_message), E'\\n') WITH ORDINALITY AS t(line, n)\n    WHERE t.line LIKE 'Caused by: %' ORDER BY t.n DESC LIMIT 1),\n   split_part(COALESCE(fs.exit_message, e.exit_message), E'\\n', 1)), '^Caused by: ', ''), '^([a-z][a-z0-9_]*\\.)+', ''), 200) AS \"error\"\n        FROM batch_job_execution e\n        JOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\n        LEFT JOIN LATERAL (\nSELECT s.step_name, s.exit_message FROM batch_step_execution s\nWHERE s.job_execution_id = e.job_execution_id AND s.status IN ('FAILED', 'STOPPED')\nORDER BY s.step_execution_id DESC LIMIT 1) fs ON true\n        WHERE i.job_name IN ($job_name)\n          AND e.status IN ('FAILED', 'STOPPED')\n          AND e.job_execution_id = (SELECT max(l.job_execution_id) FROM batch_job_execution l WHERE l.job_instance_id = e.job_instance_id)\n        ORDER BY e.end_time DESC\n        LIMIT 50"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "COMPLETED": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "FAILED": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "STOPPED": {
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "STARTED": {
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "STARTING": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "STOPPING": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "ABANDONED": {
+                        "color": "purple",
+                        "index": 6
+                      },
+                      "UNKNOWN": {
+                        "color": "text",
+                        "index": 7
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "execution"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the execution detail",
+                    "url": "/d/spring-batch-execution-detail?var-execution_id=${__data.fields.execution}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "execution"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ended"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ended"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Recent failures",
+      "description": "FAILED executions that ended during the selected time range, most recent first (at most 100), whether or not they were restarted since. 'instance now' is the status of the last execution of the same job instance: COMPLETED means that the failure was recovered.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT e.job_execution_id AS \"execution\",\n               i.job_name AS \"job\",\n               e.end_time AS \"failed at\",\n               fs.step_name AS \"step\",\n               left(regexp_replace(regexp_replace(COALESCE(\n   (SELECT t.line FROM regexp_split_to_table(COALESCE(fs.exit_message, e.exit_message), E'\\n') WITH ORDINALITY AS t(line, n)\n    WHERE t.line LIKE 'Caused by: %' ORDER BY t.n DESC LIMIT 1),\n   split_part(COALESCE(fs.exit_message, e.exit_message), E'\\n', 1)), '^Caused by: ', ''), '^([a-z][a-z0-9_]*\\.)+', ''), 200) AS \"error\",\n               (SELECT l.status FROM batch_job_execution l WHERE l.job_instance_id = e.job_instance_id\n                ORDER BY l.job_execution_id DESC LIMIT 1) AS \"instance now\"\n        FROM batch_job_execution e\n        JOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\n        LEFT JOIN LATERAL (\nSELECT s.step_name, s.exit_message FROM batch_step_execution s\nWHERE s.job_execution_id = e.job_execution_id AND s.status IN ('FAILED', 'STOPPED')\nORDER BY s.step_execution_id DESC LIMIT 1) fs ON true\n        WHERE i.job_name IN ($job_name) AND e.status = 'FAILED' AND $__timeFilter(e.end_time)\n        ORDER BY e.end_time DESC\n        LIMIT 100"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "instance now"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "COMPLETED": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "FAILED": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "STOPPED": {
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "STARTED": {
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "STARTING": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "STOPPING": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "ABANDONED": {
+                        "color": "purple",
+                        "index": 6
+                      },
+                      "UNKNOWN": {
+                        "color": "text",
+                        "index": 7
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "execution"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the execution detail",
+                    "url": "/d/spring-batch-execution-detail?var-execution_id=${__data.fields.execution}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "execution"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed at"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "instance now"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed at"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "History",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Executions by status",
+      "description": "Number of executions per time bucket, by the status they ended with.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(e.end_time, $__interval),\n       e.status AS metric,\n       count(*) AS \"executions\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE i.job_name IN ($job_name) AND $__timeFilter(e.end_time)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisPlacement": "auto",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "COMPLETED"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "FAILED"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "STOPPED"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ABANDONED"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Average duration of completed executions",
+      "description": "Average of end time - start time of the COMPLETED executions, per job and time bucket. A job that gets slower shows up as a rising line.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(e.end_time, $__interval),\n       i.job_name AS metric,\n       avg(EXTRACT(EPOCH FROM (e.end_time - e.start_time))) AS \"avg duration\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE e.status = 'COMPLETED' AND i.job_name IN ($job_name) AND $__timeFilter(e.end_time)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": true,
+            "axisPlacement": "auto",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Skipped, filtered and rolled back items",
+      "description": "Counters kept by the step executions that ended in each time bucket: items skipped (read, process and write skips), items filtered by a processor, and chunk rollbacks. A rising line is a data quality or stability signal.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 47,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(s.end_time, $__interval),\n       sum(s.read_skip_count + s.write_skip_count + s.process_skip_count) AS \"skipped\",\n       sum(s.filter_count) AS \"filtered\",\n       sum(s.rollback_count) AS \"rolled back\"\nFROM batch_step_execution s\nJOIN batch_job_execution e ON e.job_execution_id = s.job_execution_id\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE i.job_name IN ($job_name) AND $__timeFilter(s.end_time)\nGROUP BY 1\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisPlacement": "auto",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

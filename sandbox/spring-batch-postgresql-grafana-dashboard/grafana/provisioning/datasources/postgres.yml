@@ -1,0 +1,20 @@
+apiVersion: 1
+
+datasources:
+  - name: Spring Batch (PostgreSQL)
+    uid: spring-batch-postgres
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: grafana_ro
+    isDefault: true
+    editable: true
+    jsonData:
+      database: petclinic
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: false
+      # Metadata changes every few seconds at most, no point in a smaller $__interval
+      timeInterval: 10s
+    secureJsonData:
+      password: grafana_ro

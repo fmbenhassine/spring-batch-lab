@@ -1,0 +1,849 @@
+{
+  "id": null,
+  "uid": "spring-batch-execution-detail",
+  "title": "Spring Batch · Job execution detail",
+  "description": "One job execution: its steps, parameters, restarts and exit messages.",
+  "tags": [
+    "spring-batch",
+    "postgresql"
+  ],
+  "timezone": "utc",
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m"
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Job repository overview",
+      "type": "link",
+      "icon": "dashboard",
+      "url": "/d/spring-batch-overview",
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "execution_id",
+        "label": "Job execution",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "spring-batch-postgres"
+        },
+        "query": "SELECT e.job_execution_id AS __value,\n       e.job_execution_id || ' · ' || i.job_name || ' · ' || e.status || ' · '\n           || to_char(e.create_time, 'YYYY-MM-DD HH24:MI:SS') AS __text\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nORDER BY e.job_execution_id DESC\nLIMIT 1000",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "options": [],
+        "current": {},
+        "definition": "SELECT e.job_execution_id AS __value,\n       e.job_execution_id || ' · ' || i.job_name || ' · ' || e.status || ' · '\n           || to_char(e.create_time, 'YYYY-MM-DD HH24:MI:SS') AS __text\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nORDER BY e.job_execution_id DESC\nLIMIT 1000"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "table",
+      "title": "Job execution",
+      "description": "The job execution selected above.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT i.job_name AS \"job\",\n       e.job_instance_id AS \"instance\",\n       e.job_execution_id AS \"execution\",\n       e.status,\n       e.exit_code AS \"exit code\",\n       e.create_time AS \"created\",\n       e.start_time AS \"started\",\n       e.end_time AS \"ended\",\n       EXTRACT(EPOCH FROM (COALESCE(e.end_time, (NOW() AT TIME ZONE 'UTC')) - e.start_time)) AS \"duration\",\n       e.last_updated AS \"last updated\"\nFROM batch_job_execution e\nJOIN batch_job_instance i ON i.job_instance_id = e.job_instance_id\nWHERE e.job_execution_id = $execution_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "COMPLETED": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "FAILED": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "STOPPED": {
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "STARTED": {
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "STARTING": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "STOPPING": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "ABANDONED": {
+                        "color": "purple",
+                        "index": 6
+                      },
+                      "UNKNOWN": {
+                        "color": "text",
+                        "index": 7
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "started"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ended"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "created"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "last updated"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Step executions",
+      "description": "The steps of the job execution, in the order they ran. 'skipped' adds the read, process and write skips.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT s.step_execution_id AS \"id\",\n       s.step_name AS \"step\",\n       s.status,\n       s.start_time AS \"started\",\n       EXTRACT(EPOCH FROM (COALESCE(s.end_time, (NOW() AT TIME ZONE 'UTC')) - s.start_time)) AS \"duration\",\n       s.read_count AS \"read\",\n       s.filter_count AS \"filtered\",\n       s.write_count AS \"written\",\n       s.read_skip_count + s.write_skip_count + s.process_skip_count AS \"skipped\",\n       s.commit_count AS \"commits\",\n       s.rollback_count AS \"rollbacks\",\n       s.exit_code AS \"exit code\",\n       left(split_part(s.exit_message, E'\\n', 1), 160) AS \"message\"\nFROM batch_step_execution s\nWHERE s.job_execution_id = $execution_id\nORDER BY s.step_execution_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "COMPLETED": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "FAILED": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "STOPPED": {
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "STARTED": {
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "STARTING": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "STOPPING": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "ABANDONED": {
+                        "color": "purple",
+                        "index": 6
+                      },
+                      "UNKNOWN": {
+                        "color": "text",
+                        "index": 7
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "id"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "started"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duration"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "read"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "filtered"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "written"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "skipped"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "commits"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rollbacks"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "exit code"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "started"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Job parameters",
+      "description": "Identifying parameters make up the job instance, the others only describe this execution.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 10,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT parameter_name AS \"name\",\n       parameter_type AS \"type\",\n       parameter_value AS \"value\",\n       identifying = 'Y' AS \"identifying\"\nFROM batch_job_execution_params\nWHERE job_execution_id = $execution_id\nORDER BY parameter_name"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Executions of the same job instance",
+      "description": "A job instance has several executions when it was restarted: for example FAILED then COMPLETED.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 9,
+        "w": 14,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT e.job_execution_id AS \"execution\",\n       e.status,\n       e.create_time AS \"created\",\n       e.start_time AS \"started\",\n       e.end_time AS \"ended\",\n       EXTRACT(EPOCH FROM (COALESCE(e.end_time, (NOW() AT TIME ZONE 'UTC')) - e.start_time)) AS \"duration\",\n       e.exit_code AS \"exit code\"\nFROM batch_job_execution e\nWHERE e.job_instance_id = (SELECT x.job_instance_id FROM batch_job_execution x\n                           WHERE x.job_execution_id = $execution_id)\nORDER BY e.job_execution_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "COMPLETED": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "FAILED": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "STOPPED": {
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "STARTED": {
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "STARTING": {
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "STOPPING": {
+                        "color": "orange",
+                        "index": 5
+                      },
+                      "ABANDONED": {
+                        "color": "purple",
+                        "index": 6
+                      },
+                      "UNKNOWN": {
+                        "color": "text",
+                        "index": 7
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "execution"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the execution detail",
+                    "url": "/d/spring-batch-execution-detail?var-execution_id=${__data.fields.execution}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "started"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ended"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "created"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Exit messages",
+      "description": "Full exit messages (stack traces) of the job and of its steps. Use the cell inspector (the eye icon, or press 'v' while hovering) to read a whole message. They are truncated to 2500 characters.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "spring-batch-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "spring-batch-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT '(job)' AS \"step\", e.exit_message AS \"exit message\"\nFROM batch_job_execution e\nWHERE e.job_execution_id = $execution_id AND COALESCE(e.exit_message, '') <> ''\nUNION ALL\nSELECT s.step_name, s.exit_message\nFROM batch_step_execution s\nWHERE s.job_execution_id = $execution_id AND COALESCE(s.exit_message, '') <> ''"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    }
+  ]
+}
