@@ -4,13 +4,17 @@ import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 
 import javax.sql.DataSource;
 
-@SpringBootApplication
+@SpringBootConfiguration
+@EnableAutoConfiguration
+@Import(BatchService.class)
 public class McpServerApplication {
 
 	public static void main(String[] args) {

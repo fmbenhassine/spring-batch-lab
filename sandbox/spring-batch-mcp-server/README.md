@@ -4,9 +4,9 @@ This repository contains a PoC of an MCP server for Spring Batch. It is a Spring
 
 The PoC currently works with a PostgreSQL database, but can be easily adapted to work with other databases.
 
-Make sure to have a PostgreSQL database running and populated with some Spring Batch meta-data before starting the application.
+Before starting the application, point it at a PostgreSQL database with a Spring Batch 6-compatible job repository populated with job execution metadata.
 
-The server uses the typical Spring Boot properties to configure the database connection: `spring.datasource.[url|user|password]`.
+The server uses the Spring Boot properties `spring.datasource.url`, `spring.datasource.username`, and `spring.datasource.password` to configure the database connection.
 
 ## Build the MCP server
 
